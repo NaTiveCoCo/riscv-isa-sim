@@ -85,6 +85,8 @@ void state_t::csr_init(processor_t* const proc, reg_t max_isa)
   add_csr(CSR_ASGRANTEND, std::make_shared<nacc_a_csr_t>(proc, CSR_ASGRANTEND, asgrantend));
   add_csr(CSR_ASGRANTCFG, std::make_shared<nacc_a_csr_t>(proc, CSR_ASGRANTCFG, asgrantcfg));
 
+  add_csr(CSR_NACC_BITMAP_SUMMARY,
+          bitmap_summary = std::make_shared<nacc_bitmap_summary_csr_t>(proc, CSR_NACC_BITMAP_SUMMARY));
   const reg_t nacc_page_address_mask = ~reg_t(0xfff);
   add_csr(CSR_SAGENT,
           sagent = std::make_shared<nacc_layout_csr_t>(proc, CSR_SAGENT, nacc_page_address_mask, 0));

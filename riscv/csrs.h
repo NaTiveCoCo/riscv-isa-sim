@@ -503,6 +503,19 @@ class masked_csr_t: public basic_csr_t {
   const reg_t mask;
 };
 
+// Command CSR: one bit per target-relative 2 MiB block, reset to zero.
+class nacc_bitmap_summary_csr_t final: public csr_t {
+ public:
+  nacc_bitmap_summary_csr_t(processor_t* proc, reg_t addr): csr_t(proc, addr) {}
+  reg_t read() const noexcept override;
+  void clear() noexcept;
+  bool normal_2m(unsigned idx) const noexcept;
+ protected:
+  bool unlogged_write(reg_t val) noexcept override;
+ private:
+  reg_t sum2m[32] = {};
+};
+
 class nacc_layout_csr_t final: public masked_csr_t {
  public:
   using masked_csr_t::masked_csr_t;

@@ -135,6 +135,7 @@ struct state_t
   csr_t_p bitmap_storage_base;
   csr_t_p bitmap_target_start;
   csr_t_p bitmap_target_end;
+  std::shared_ptr<nacc_bitmap_summary_csr_t> bitmap_summary;
 
   // When taking a trap into HS-mode, we must access the nonvirtualized HS-mode CSRs directly:
   csr_t_p nonvirtual_stvec;

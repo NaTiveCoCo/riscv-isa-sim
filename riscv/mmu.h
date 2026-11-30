@@ -94,7 +94,7 @@ private:
   bool nacc_bitmap_configured() const;
   bool nacc_io_grant_allows(reg_t addr, reg_t len, access_type type, reg_t priv, bool agent_mode) const;
   bool nacc_effective_a(const mem_access_info_t& access_info) const;
-  uint8_t nacc_bitmap_tag(reg_t paddr, const mem_access_info_t& access_info);
+  uint8_t nacc_bitmap_tag(reg_t paddr, const mem_access_info_t& access_info, bool paged = false);
   uint8_t nacc_check_access(const mem_access_info_t& access_info, reg_t paddr, reg_t len, const uint8_t* cached_tag = nullptr);
   void nacc_check_root(const mem_access_info_t& access_info);
   [[noreturn]] void nacc_poison(const mem_access_info_t& access_info);

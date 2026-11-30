@@ -48,7 +48,7 @@ bool mmu_t::nacc_effective_a(const mem_access_info_t& access_info) const
   return proc->state.nacc_a;
 }
 
-uint8_t mmu_t::nacc_bitmap_tag(reg_t paddr, const mem_access_info_t& access_info)
+uint8_t mmu_t::nacc_bitmap_tag(reg_t paddr, const mem_access_info_t& access_info, bool paged)
 {
   if (proc->state.nacc_bitmap_fatal)
     throw_access_exception(access_info.effective_virt, access_info.transformed_vaddr, access_info.type);
@@ -83,6 +83,20 @@ uint8_t mmu_t::nacc_bitmap_tag(reg_t paddr, const mem_access_info_t& access_info
       lookup_in_agent) {
     nacc_poison(access_info);
   }
+  // Spike caches 4 KiB translations even for superpages. This is the same
+  // terminal summary check as PTW's fragmented-subpage path; a full 1 GiB
+  // promise implies all 512 constituent 2 MiB promises. Root/Bare lookups
+  // deliberately never use it, and protected backing pages remain exact.
+  const reg_t page = paddr & ~reg_t(PGSIZE - 1);
+  const reg_t idx2m = (page - start) >> 21;
+  const bool outside_agent = agent_start >= agent_end ||
+    page + PGSIZE <= agent_start || page >= agent_end;
+  const bool outside_storage = page + PGSIZE <= storage || page >= bitmap_end;
+  if (paged && !(start & ((reg_t(1) << 21) - 1)) && page >= start &&
+      page <= end - PGSIZE && idx2m < 2048 && outside_agent && outside_storage &&
+      proc->state.bitmap_summary->normal_2m(idx2m))
+    return 0;
+
   if (!pmp_ok(bitmap_addr, 1, LOAD, PRV_M, false)) {
     nacc_poison(access_info);
   }
@@ -153,7 +167,9 @@ uint8_t mmu_t::nacc_check_access(const mem_access_info_t& access_info, reg_t pad
   if (proc->state.nacc_bitmap_fatal)
     throw_access_exception(access_info.effective_virt, access_info.transformed_vaddr, access_info.type);
 
-  const uint8_t tag = cached_tag ? *cached_tag : nacc_bitmap_tag(paddr, access_info);
+  const bool paged = !access_info.effective_virt &&
+    get_field(proc->state.satp->read(), SATP64_MODE) == SATP_MODE_SV39;
+  const uint8_t tag = cached_tag ? *cached_tag : nacc_bitmap_tag(paddr, access_info, paged);
   bool allowed = false;
   switch (tag) {
     case 0: // NORMAL

@@ -1050,7 +1050,41 @@ bool masked_csr_t::unlogged_write(const reg_t val) noexcept {
   return basic_csr_t::unlogged_write((read() & ~mask) | (val & mask));
 }
 
+reg_t nacc_bitmap_summary_csr_t::read() const noexcept {
+  reg_t result = 0;
+  for (unsigned group = 0; group < 4; ++group) {
+    bool all = true;
+    for (unsigned word = group * 8; word < group * 8 + 8; ++word)
+      all &= sum2m[word] == ~reg_t(0);
+    result |= reg_t(all) << group;
+  }
+  return result;
+}
+
+void nacc_bitmap_summary_csr_t::clear() noexcept {
+  for (auto& word : sum2m) word = 0;
+}
+
+bool nacc_bitmap_summary_csr_t::normal_2m(unsigned idx) const noexcept {
+  assert(idx < 2048);
+  return (sum2m[idx / 64] >> (idx % 64)) & 1;
+}
+
+bool nacc_bitmap_summary_csr_t::unlogged_write(reg_t val) noexcept {
+  const unsigned op = val >> 62;
+  const unsigned idx = val & 2047;
+  // CLEAR_ALL ignores its payload; SET/CLR ignore malformed reserved bits.
+  if (op == 0) clear();
+  else if (((val >> 11) & ((reg_t(1) << 51) - 1)) == 0) {
+    if (op == 1) sum2m[idx / 64] |= reg_t(1) << (idx % 64);
+    if (op == 2) sum2m[idx / 64] &= ~(reg_t(1) << (idx % 64));
+  }
+  // Software supplies SFENCE.VMA after changing a live promise.
+  return true;
+}
+
 bool nacc_layout_csr_t::unlogged_write(reg_t val) noexcept {
+  state->bitmap_summary->clear();
   const auto previous = read();
   const auto result = masked_csr_t::unlogged_write(val);
   if (read() != previous)
