@@ -631,6 +631,12 @@ reg_t mmu_t::walk(mem_access_info_t access_info)
 
     // check that physical address of PTE is legal
     auto pte_paddr = s2xlate(addr, base + idx * vm.ptesize, LOAD, type, virt, false, true);
+    // M-Bitmap: deny PTW reads from bitmap backing storage (any A) or Private (bit=1) pages when A=0.
+    if (nacc_guarded_page(pte_paddr))
+      throw_access_exception(virt, addr, type);
+    if (!nacc_effective_a(access_info) && nacc_bitmap_configured() &&
+        nacc_bitmap_tag(pte_paddr, access_info, true) != 0)
+      throw_access_exception(virt, addr, type);
     reg_t pte = pte_load(pte_paddr, addr, virt, type, vm.ptesize);
     reg_t ppn = (pte & ~reg_t(PTE_ATTR)) >> PTE_PPN_SHIFT;
     bool pbmte = virt ? (proc->get_state()->henvcfg->read() & HENVCFG_PBMTE) : (proc->get_state()->menvcfg->read() & MENVCFG_PBMTE);
@@ -639,23 +645,7 @@ reg_t mmu_t::walk(mem_access_info_t access_info)
     bool ss_page = !(pte & PTE_R) && (pte & PTE_W) && !(pte & PTE_X);
     int napot_bits = ((pte & PTE_N) ? (ctz(ppn) + 1) : 0);
 
-    // The RTL PTW validates a final 4 KiB subpage bitmap lookup before requester
-    // permissions. An Agent/target overlap poisons the hart even when the
-    // access would also fail PTE, final PMP or Agent-region authorization.
-    // Check only a valid physical leaf; Bare and PTP reads do not use this path.
-    const reg_t subpage_mask = (reg_t(1) << ptshift) - 1;
-    const bool nacc_final_leaf = !(pte & PTE_ATTR) && !(ppn & subpage_mask) &&
-      (pte & PTE_V) && ((pte & PTE_R) || ((pte & PTE_X) && !(pte & PTE_W))) &&
-      (ppn >> (proc->paddr_bits() - PGSHIFT)) == 0;
-    if (nacc_final_leaf) {
-      const reg_t page = (ppn | ((addr >> PGSHIFT) & subpage_mask)) << PGSHIFT;
-      if (page >= proc->state.bitmap_target_start->read() &&
-          page < proc->state.bitmap_target_end->read() &&
-          page >= proc->state.sagent->read() && page < proc->state.eagent->read()) {
-        // Preserve the walk-selected trap type, including shadow-stack stores.
-        nacc_poison({access_info.vaddr, addr, mode, virt, access_info.flags, type});
-      }
-    }
+    // M-Bitmap baseline has no sagent/eagent region overlap poison rule.
 
     if (pte & PTE_RSVD) {
       break;
