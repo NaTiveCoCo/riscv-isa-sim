@@ -631,6 +631,34 @@ reg_t mmu_t::walk(mem_access_info_t access_info)
 
     // check that physical address of PTE is legal
     auto pte_paddr = s2xlate(addr, base + idx * vm.ptesize, LOAD, type, virt, false, true);
+    // Check the page-table role before touching the PTE, independently of A.
+    // PTW S-mode reads never inherit the explicit AS physical-access bypass.
+    const reg_t pte_end = pte_paddr + vm.ptesize;
+    const reg_t agent_start = proc->state.sagent->read();
+    const reg_t agent_end = proc->state.eagent->read();
+    if (pte_end < pte_paddr || (agent_start < agent_end &&
+        pte_paddr < agent_end && pte_end > agent_start))
+      throw_access_exception(virt, addr, type);
+    if (nacc_bitmap_configured()) {
+      const reg_t target_start = proc->state.bitmap_target_start->read();
+      const reg_t target_end = proc->state.bitmap_target_end->read();
+      const reg_t storage = proc->state.bitmap_storage_base->read();
+      const reg_t bytes = (((target_end - target_start) >> PGSHIFT) + 3) >> 2;
+      const reg_t storage_end = storage + bytes;
+      if (storage_end < storage || (pte_paddr < storage_end && pte_end > storage))
+        throw_access_exception(virt, addr, type);
+      const reg_t pt_page = pte_paddr & ~page_mask;
+      if (pt_page >= target_start && pt_page < target_end) {
+        // Exact tags are sufficient for the ISA model; summaries are an RTL
+        // shortcut, not permission to use a non-NORMAL intermediate table.
+        const mem_access_info_t pt_info = {access_info.vaddr, addr, mode, virt, access_info.flags, type};
+        const bool root = i == vm.levels - 1;
+        const auto tag = root ? nacc_root_tag(pt_page, pt_info) :
+                               nacc_bitmap_tag(pt_page, pt_info);
+        if (tag != 0 && !(root && tag == 1))
+          throw_access_exception(virt, addr, type);
+      }
+    }
     reg_t pte = pte_load(pte_paddr, addr, virt, type, vm.ptesize);
     reg_t ppn = (pte & ~reg_t(PTE_ATTR)) >> PTE_PPN_SHIFT;
     bool pbmte = virt ? (proc->get_state()->henvcfg->read() & HENVCFG_PBMTE) : (proc->get_state()->menvcfg->read() & MENVCFG_PBMTE);
