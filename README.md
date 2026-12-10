@@ -1,3 +1,6 @@
+> **NACRE Fork Note**: This repository is a NACRE-extended fork of Spike (`riscv-isa-sim`) implementing the golden ISA/MMU reference model (hidden `A`, `ASRET`, 2-bit PFN bitmap, `I/O Grant Window`, CS-PTW walk checks) plus the persistent `iceblk` device plugin for [NaTiveCoCo/nacc_boom](https://github.com/NaTiveCoCo/nacc_boom).
+> See **[NACRE.md](./NACRE.md)** for the full modification overview, file list, diff commands, and branch map (`NACRE-porting` / `m-bitmap-1b`).
+
 Spike RISC-V ISA Simulator
 ============================
 
